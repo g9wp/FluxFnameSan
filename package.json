@@ -1,0 +1,21 @@
+{
+  "name": "fluxdown-filename-sanitizer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "FluxDown plugin: sanitize download file names before the download starts.",
+  "scripts": {
+    "build": "fluxdown-plugin build",
+    "validate": "fluxdown-plugin validate",
+    "pack": "fluxdown-plugin pack",
+    "dev": "fluxdown-plugin dev",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/sanitize.test.ts"
+  },
+  "dependencies": {
+    "fluxdown-plugin-sdk": "^0.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

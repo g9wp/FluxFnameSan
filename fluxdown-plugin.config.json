@@ -1,0 +1,8 @@
+{
+  "entries": {
+    "intercept.js": "src/intercept.ts",
+    "main.js": "src/main.tsx"
+  },
+  "desktop": {},
+  "assets": []
+}

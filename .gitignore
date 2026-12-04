@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.fxplug
+test-downloads/
+tmp-qbt/
+tmp-index/
+tools/
+prompt.md
