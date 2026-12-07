@@ -66,11 +66,16 @@ test("Windows reserved device names get a leading underscore", () => {
   assert.equal(sanitizeFilename("CON", options({ windowsReserved: false })), "CON");
 });
 
-test("long names keep head and tail and preserve the extension", () => {
-  const input = `${"a".repeat(1000)}.bin`;
-  const out = sanitizeFilename(input, options());
-  assert.equal(out, `${"a".repeat(25)}…${"a".repeat(10)}.bin`);
-  assert.equal(charLength(out), 40);
+test("names under the byte limit are untouched", () => {
+  const input = `${"a".repeat(176)}.txt`; // 180 bytes
+  assert.equal(sanitizeFilename(input, options()), input);
+  assert.equal(utf8Length(input), 180);
+});
+
+test("long ASCII names keep head/tail bytes and preserve the extension", () => {
+  const out = sanitizeFilename(`${"a".repeat(1000)}.bin`, options());
+  assert.equal(out, `${"a".repeat(75)}…${"a".repeat(30)}.bin`);
+  assert.equal(utf8Length(out), 75 + 3 + 30 + 4);
 });
 
 test("truncation keeps .tar.gz together", () => {
@@ -78,42 +83,71 @@ test("truncation keeps .tar.gz together", () => {
     stem: "archive",
     ext: ".tar.gz",
   });
-  const out = sanitizeFilename(`${"x".repeat(100)}.tar.gz`, options());
+  const out = sanitizeFilename(`${"x".repeat(300)}.tar.gz`, options());
   assert.ok(out.endsWith(".tar.gz"));
-  assert.ok(charLength(out) <= 60);
+  assert.ok(utf8Length(out) <= 180, `bytes ${utf8Length(out)}`);
 });
 
-test("truncation is applied to a 1000-character path filename", () => {
+test("CJK names are truncated by bytes without splitting characters", () => {
   const name = `${"文件".repeat(500)}.mp4`;
   const out = sanitizeFilename(name, options());
-  assert.ok(charLength(out) <= 60, `length ${charLength(out)}`);
-  assert.ok(out.endsWith(".mp4"));
-  assert.ok(out.includes("…"));
-});
-
-test("UTF-8 byte budget trims CJK names without breaking characters", () => {
-  const out = sanitizeFilename("永".repeat(120) + ".mp4", options());
   assert.ok(utf8Length(out) <= 180, `bytes ${utf8Length(out)}`);
   assert.ok(out.endsWith(".mp4"));
-  assert.ok(out.startsWith("永"));
+  assert.ok(out.includes("…"));
+  const [head = "", tailWithExt = ""] = out.split("…");
+  const tail = tailWithExt.slice(0, -4);
+  assert.equal(utf8Length(head), 75);
+  assert.equal(utf8Length(tail), 30);
+  assert.equal(charLength(head), 25);
+  assert.equal(charLength(tail), 10);
 });
 
-test("byte budget applies when truncation is disabled", () => {
+test("head byte budget stops before a character that would cross it", () => {
+  const out = sanitizeFilename(
+    `${"永".repeat(100)}.txt`,
+    options({ maxBytes: 60, headBytes: 10, tailBytes: 10 }),
+  );
+  const [head = "", tailWithExt = ""] = out.split("…");
+  const tail = tailWithExt.slice(0, -4);
+  assert.equal(utf8Length(head), 9); // 10-byte budget, 3 bytes/char -> 3 chars
+  assert.equal(charLength(head), 3);
+  assert.equal(utf8Length(tail), 9);
+  assert.equal(charLength(tail), 3);
+  assert.ok(utf8Length(out) <= 60);
+});
+
+test("head/tail byte budgets are scaled down to the total budget", () => {
+  const out = sanitizeFilename(
+    `${"a".repeat(100)}.txt`,
+    options({ maxBytes: 40, headBytes: 75, tailBytes: 30 }),
+  );
+  assert.ok(utf8Length(out) <= 40, `bytes ${utf8Length(out)}`);
+  assert.ok(out.startsWith("a".repeat(23)));
+  assert.ok(out.endsWith(`${"a".repeat(10)}.txt`));
+});
+
+test("UTF-8 byte limit applies when truncation is disabled", () => {
   const out = sanitizeFilename(
     "永".repeat(50) + ".mp4",
     options({ truncate: false, maxBytes: 100 }),
   );
-  assert.ok(utf8Length(out) <= 100);
+  assert.ok(utf8Length(out) <= 100, `bytes ${utf8Length(out)}`);
   assert.ok(out.endsWith(".mp4"));
   assert.equal(charLength(out), 32 + 4);
 });
 
 test("preserveExtension false allows the suffix to be truncated", () => {
-  const out = sanitizeFilename(`prefix-${"z".repeat(100)}.verylongextension`, options({
-    preserveExtension: false,
-  }));
+  const out = sanitizeFilename(
+    `prefix-${"z".repeat(100)}.verylongextension`,
+    options({ preserveExtension: false, maxBytes: 60 }),
+  );
   assert.ok(!out.endsWith(".verylongextension"));
-  assert.ok(charLength(out) <= 60);
+  assert.ok(utf8Length(out) <= 60, `bytes ${utf8Length(out)}`);
+});
+
+test("a tiny byte budget trims an oversized extension", () => {
+  const out = sanitizeFilename("a.verylongext", options({ maxBytes: 16 }));
+  assert.ok(utf8Length(out) <= 16, `${out} (${utf8Length(out)} bytes)`);
 });
 
 test("URL path candidates are percent-decoded", () => {
@@ -137,7 +171,7 @@ test("isProblematicName follows the rules", () => {
   assert.equal(isProblematicName("a?b.txt", options()), true);
   assert.equal(isProblematicName("a..b.txt", options()), true);
   assert.equal(isProblematicName("CON", options()), true);
-  assert.equal(isProblematicName(`${"a".repeat(100)}.txt`, options()), true);
+  assert.equal(isProblematicName(`${"a".repeat(200)}.txt`, options()), true);
   assert.equal(isProblematicName("a?b.txt", options({ illegalMode: "remove" })), true);
 });
 
@@ -156,27 +190,23 @@ test("sanitized output always passes the engine fileName rules", () => {
     assert.ok(isValidPatchName(out), `${JSON.stringify(input)} -> ${JSON.stringify(out)}`);
     assert.ok(!out.includes(".."));
     assert.ok(!out.includes("/") && !out.includes("\\"));
+    assert.ok(utf8Length(out) <= 180, `${JSON.stringify(input)} -> ${utf8Length(out)} bytes`);
   }
 });
 
 test("separator can be empty and head can be zero", () => {
-  const out = sanitizeFilename(`${"a".repeat(100)}.txt`, options({
-    separator: "",
-    headChars: 0,
-    tailChars: 10,
-  }));
+  const out = sanitizeFilename(
+    `${"a".repeat(300)}.txt`,
+    options({ separator: "", headBytes: 0, tailBytes: 10 }),
+  );
   assert.equal(out, `${"a".repeat(10)}.txt`);
-});
-
-test("a tiny character budget also trims an oversized extension", () => {
-  const out = sanitizeFilename("a.verylongext", options({ maxChars: 8 }));
-  assert.ok(charLength(out) <= 8, `${out} (${charLength(out)})`);
 });
 
 test("readOptions clamps numbers and cleans decorations", () => {
   assert.deepEqual(readOptions({}), DEFAULT_OPTIONS);
-  assert.equal(readOptions({ maxChars: "1" }).maxChars, 8);
-  assert.equal(readOptions({ maxBytes: 999 }).maxBytes, 200);
+  assert.equal(readOptions({ maxBytes: "999" }).maxBytes, 200);
+  assert.equal(readOptions({ headBytes: "999" }).headBytes, 200);
+  assert.equal(readOptions({ tailBytes: "1" }).tailBytes, 1);
   assert.equal(readOptions({ enabled: "false" }).enabled, false);
   assert.equal(readOptions({ replacement: "?" }).replacement, "_");
   assert.equal(readOptions({ separator: "/" }).separator, "");

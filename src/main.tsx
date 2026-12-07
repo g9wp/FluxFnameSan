@@ -30,8 +30,8 @@ function ruleItems(options: SanitizeOptions): { key: string; value: string }[] {
         ? `替换为「${options.replacement || "删除"}」`
         : "直接删除";
   const truncate = options.truncate
-    ? `前 ${options.headChars} + 「${options.separator}」+ 后 ${options.tailChars}，上限 ${options.maxChars} 字符 / ${options.maxBytes} 字节`
-    : "关闭";
+    ? `超过 ${options.maxBytes} 字节 → 前 ${options.headBytes} 字节 + 「${options.separator}」+ 后 ${options.tailBytes} 字节（按字符边界取整）`
+    : "关闭（仍受字节上限约束）";
   return [
     { key: "总开关", value: options.enabled ? "启用" : "停用" },
     { key: "非法字符", value: illegal },

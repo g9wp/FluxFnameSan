@@ -3,10 +3,10 @@
 一个用 TypeScript + [`fluxdown-plugin-sdk`](https://www.npmjs.com/package/fluxdown-plugin-sdk) 写的 FluxDown 插件：在下载开始前，按可配置的规则净化文件名字，处理过长文件名和 `? * / \ : " < > |` 等非法字符。
 
 - **插件身份**：`g9wp@filename-sanitizer`
-- **版本**：`0.1.0`
+- **版本**：`0.2.0`
 - **最低宿主版本**：`0.6.10`
 - **权限**：`intercept`（较高风险，安装时需要授权）
-- **产物**：`g9wp@filename-sanitizer-0.1.0.fxplug` / `dist/`
+- **产物**：`g9wp@filename-sanitizer-0.2.0.fxplug` / `dist/`
 
 ## 三种处理方式
 
@@ -14,9 +14,9 @@
 |---|---|---|
 | 全角替换非法字符 | `illegalMode = fullwidth`（默认） | 把 `/ \ : * ? " < > \|` 换成 `／ ＼ ： ＊ ？ ＂ ＜ ＞ ｜`，与 `@g9wp/stdx` 的 `toFullWidth` 一致；文件在 Windows 资源管理器里仍保持可读的样子。 |
 | 替换为指定字符 / 直接删除 | `illegalMode = replace` + `replacement`，或 `remove` | `replace` 可用 `_`、`-`、`（` 等；`remove` 直接删掉非法字符。 |
-| 长文件名截断 | `truncate = true` | 超过 `maxChars` 时保留前 `headChars` 个字符 + 分隔符 + 后 `tailChars` 个字符，并默认保留扩展名。例如默认值把 1000 字符的名字变成 `前25字符…后10字符.bin`。 |
+| 长文件名截断 | `truncate = true` | 超过 `maxBytes` 时保留前 `headBytes` 字节 + 分隔符 + 后 `tailBytes` 字节，并默认保留扩展名。`headBytes`/`tailBytes` 是**字节预算**：多字节字符只在完整放得下时保留，所以实际可能略少。默认 180 字节上限、前 75 + 后 30；CJK 约前 25 字 + 后 10 字，ASCII 则分别是 75/30 个字符。 |
 
-此外还有：控制字符/双向覆盖符处理、Windows 保留设备名（`CON`、`NUL`、`COM1`…）规避、首尾点/空格清理、UTF-8 字节预算。
+此外还有：控制字符/双向覆盖符处理、Windows 保留设备名（`CON`、`NUL`、`COM1`…）规避、首尾点/空格清理。所有截断相关配置统一使用 **UTF-8 字节**。
 
 ## 安装
 
@@ -24,7 +24,7 @@
 
 1. 在 FluxDown 打开 **设置 → 扩展 → 插件**。
 2. 打开 **开发模式**（安装上传区默认隐藏）。
-3. 选择 `g9wp@filename-sanitizer-0.1.0.fxplug` 安装，在授权对话框里批准 `intercept`。
+3. 选择 `g9wp@filename-sanitizer-0.2.0.fxplug` 安装，在授权对话框里批准 `intercept`。
 
 ### 方式二：开发模式目录
 
@@ -40,13 +40,12 @@
 | `illegalMode` | select | `fullwidth` | 非法字符：全角替换 / 指定字符替换 / 删除。 |
 | `replacement` | string | `_` | `replace` 模式使用的替换文本（最多 8 字符）；留空等于删除。 |
 | `controlMode` | select | `remove` | 控制字符与双向覆盖符：删除 / 替换。 |
-| `truncate` | boolean | `true` | 是否截断过长文件名。 |
-| `maxChars` | number | `60` | 修剪触发阈值（Unicode 码点，含扩展名）。 |
-| `headChars` | number | `25` | 保留开头字符数。 |
-| `tailChars` | number | `10` | 保留结尾字符数。 |
-| `separator` | string | `…` | 连接开头与结尾的文本（最多 8 字符，可为空）。 |
+| `truncate` | boolean | `true` | 是否启用首尾截断。关闭后仍受 `maxBytes` 硬上限约束。 |
+| `maxBytes` | number | `180` | **总字节上限**（UTF-8，含扩展名与分隔符）。宿主硬上限 200 字节，默认给去重后缀留余量。 |
+| `headBytes` | number | `75` | 从主体开头保留的字节数。多字节字符只在完整放得下时保留。 |
+| `tailBytes` | number | `30` | 从主体结尾保留的字节数。多字节字符只在完整放得下时保留。 |
+| `separator` | string | `…` | 连接开头与结尾的文本（最多 8 字符，可为空；按 UTF-8 字节计入总预算）。 |
 | `preserveExtension` | boolean | `true` | 截断时保留 `.mp4`、`.tar.gz` 等扩展名。 |
-| `maxBytes` | number | `180` | UTF-8 字节预算；宿主硬上限为 200 字节，默认给去重后缀留余量。 |
 | `windowsReserved` | boolean | `true` | 给 `CON`/`NUL`/`COM1`… 前加 `_`。 |
 | `trimEdges` | boolean | `true` | 去掉文件名首尾的点和空格。 |
 | `urlFallback` | select | `dirty` | 任务还没有文件名时，是否从链接推断：不推断 / 仅当链接名不合法或过长 / 总是推断。 |
@@ -62,9 +61,11 @@
 2. 删除或替换控制字符、双向覆盖符、零宽字符；
 3. 去掉首尾点和空格，把连续的 `..` 收敛成一个 `.`（引擎禁止 `..`）；
 4. Windows 保留设备名前加 `_`；
-5. 按字符数截断：`头 + 分隔符 + 尾 + 扩展名`；
-6. 按 UTF-8 字节预算再裁一次（优先裁结尾，保证不切断多字节字符）；
+5. 按字节截断：预留扩展名和分隔符的字节后，从两端按 `headBytes` / `tailBytes` 取字符；遇到会超出预算的多字节字符就停，不切断字符；
+6. 最后用 `maxBytes` 做一次尾部裁剪兜底（同样按字符边界），保证总字节数不超限；
 7. 再清理一次首尾点/空格和保留名。
+
+> 字节数按 UTF-8 计算：ASCII 1 字节、常见 CJK 3 字节、emoji 4 字节。`headBytes`/`tailBytes` 是**预算**而不是硬切宽度，因此结果通常略小于配置值（例如 10 字节预算 + 3 字节汉字 → 实际保留 9 字节 / 3 个字）。
 
 截断与扩展名：`.` 后 1–12 个「字母/数字/`+`/`-`/`_`」才视为扩展名；`.tar.gz`、`.tar.bz2`、`.tar.xz`、`.tar.zst` 会整体保留。
 
@@ -79,7 +80,7 @@
 - **引擎硬上限 200 字节。** 即使把 `maxBytes` 调到 200，宿主仍可能在去重时追加 ` (1)` 之类的后缀；默认 180 是留了余量的。
 - **BT / eD2K 任务不会被拦截**（引擎限制）；它们由引擎自己的命名规则处理。
 
-> 实测（FluxDown 0.6.10，`dist/` 开发目录安装与 `.fxplug` 正式安装两条路径都验证过）：显式文件名 `a?b*c:d.txt` → `a？b＊c：d.txt`；1000 字符的 URL 文件名 → `前25字符…后10字符.bin`；设置改成 `replace` + `-` 后 `x?y*z.txt` → `x-y-z.txt`；`clean.txt` 保持不变；`Content-Disposition: 报告?*:测试.tar.gz` 仍由引擎落成 `报告___测试.tar.gz`；活动栏试验台视图与 `show-rules` 命令均能正常渲染。
+> 实测（FluxDown 0.6.10，`dist/` 开发目录安装与 `.fxplug` 正式安装两条路径都验证过）：显式文件名 `a?b*c:d.txt` → `a？b＊c：d.txt`；1000 字符的 URL 文件名 → 前 75 字节…后 30 字节（CJK 约前 25 字 + 后 10 字）；设置改成 `replace` + `-` 后 `x?y*z.txt` → `x-y-z.txt`；`clean.txt` 保持不变；`Content-Disposition: 报告?*:测试.tar.gz` 仍由引擎落成 `报告___测试.tar.gz`；活动栏试验台视图与 `show-rules` 命令均能正常渲染。
 
 ## 发布到插件市场
 
@@ -87,13 +88,13 @@ FluxDown 官方插件索引（`zerx-lab/fluxdown-plugin-index`）的要求：
 
 1. 插件放在**公开**的 GitHub 仓库里；
 2. 发布一个非草稿、非预发布的 **Latest Release**，附件中恰好一个 `.fxplug`；
-3. 在索引仓的 `registry.json` 里登记一次：`{ "id": "g9wp@filename-sanitizer", "repo": "g9wp/FluxFnameSan", "tags": ["filename", "utility"] }`。
+3. 在索引仓的 `registry.json` 里登记一次：`{ "id": "g9wp@filename-sanitizer", "repo": "g9wp/FluxFnameSan", "tags": ["filename", "sanitizer"] }`。
 
 本仓库的 `.github/workflows/build.yml` 会在 `main` push/PR 时跑 typecheck、单测、build、validate、pack，并上传 `.fxplug`；推送 `v*` tag 时会额外创建 GitHub Release 并附上 `.fxplug`。
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 发布前本地可直接用索引仓的准入规则检查：
@@ -103,7 +104,7 @@ node --input-type=module -e "
   import fs from 'node:fs';
   import { inspectPackage } from './fluxdown-plugin-index/scripts/package-lib.mjs';
   import { validatePublicationLocalizations } from './fluxdown-plugin-index/scripts/publication-lib.mjs';
-  const { manifest } = inspectPackage(fs.readFileSync('g9wp@filename-sanitizer-0.1.0.fxplug'));
+  const { manifest } = inspectPackage(fs.readFileSync('g9wp@filename-sanitizer-0.2.0.fxplug'));
   console.log(validatePublicationLocalizations(manifest));
 "
 ```
@@ -113,10 +114,10 @@ node --input-type=module -e "
 ```bash
 npm install
 npm run typecheck   # tsc --noEmit
-npm test            # node --test src/sanitize.test.ts（19 个用例；需要 Node 22.6+，23.6+ 免开关）
+npm test            # node --test src/sanitize.test.ts（21 个用例；需要 Node 22.6+，23.6+ 免开关）
 npm run build       # 打包到 dist/ 并校验
 npm run validate    # valid (risk: elevated)
-npm run pack        # 生成 g9wp@filename-sanitizer-0.1.0.fxplug
+npm run pack        # 生成 g9wp@filename-sanitizer-0.2.0.fxplug
 ```
 
 ### 目录结构

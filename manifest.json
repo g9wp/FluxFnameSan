@@ -1,7 +1,7 @@
 {
   "identity": "g9wp@filename-sanitizer",
   "name": "文件名净化器",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "下载开始前按可配置规则净化文件名：全角替换非法字符、自定义首尾截断、Windows 保留名与首尾点/空格处理。",
   "minAppVersion": "0.6.10",
   "interceptors": {
@@ -153,74 +153,55 @@
     {
       "key": "truncate",
       "title": "截断过长文件名",
-      "description": "超过字符上限时，保留开头与结尾，中间用分隔符连接。",
+      "description": "文件名超过字节上限时，保留开头与结尾，中间用分隔符连接；不会切断多字节字符。",
       "type": "boolean",
       "default": "true",
       "localizations": {
         "en": {
           "title": "Truncate long file names",
-          "description": "When the name exceeds the character limit, keep the beginning and end joined by the separator."
+          "description": "When the name exceeds the byte limit, keep the beginning and end joined by the separator; multi-byte characters are never split."
         },
         "zh": {
           "title": "截断过长文件名",
-          "description": "超过字符上限时，保留开头与结尾，中间用分隔符连接。"
+          "description": "文件名超过字节上限时，保留开头与结尾，中间用分隔符连接；不会切断多字节字符。"
         }
       }
     },
     {
-      "key": "maxChars",
-      "title": "字符上限",
-      "description": "文件名超过该字符数（Unicode 码点）时截断。",
-      "type": "number",
-      "min": 8,
-      "max": 2000,
-      "default": "60",
-      "localizations": {
-        "en": {
-          "title": "Character limit",
-          "description": "Truncate when the name exceeds this many Unicode code points."
-        },
-        "zh": {
-          "title": "字符上限",
-          "description": "文件名超过该字符数（Unicode 码点）时截断。"
-        }
-      }
-    },
-    {
-      "key": "headChars",
-      "title": "保留开头字符数",
-      "description": "例如 25 表示保留前 25 个字符。",
+      "key": "headBytes",
+      "title": "开头保留字节数",
+      "description": "从主体开头保留的 UTF-8 字节数；多字节字符只在完整放得下时保留，实际可能略少。",
       "type": "number",
       "min": 0,
-      "max": 1000,
-      "default": "25",
+      "max": 200,
+      "default": "75",
       "localizations": {
         "en": {
-          "title": "Characters to keep from the start",
-          "description": "For example, 25 keeps the first 25 characters."
+          "title": "Bytes to keep from the start",
+          "description": "UTF-8 bytes kept from the start of the stem. A multi-byte character is kept only when it fits entirely, so the actual size may be slightly smaller."
         },
         "zh": {
-          "title": "保留开头字符数",
-          "description": "例如 25 表示保留前 25 个字符。"
+          "title": "开头保留字节数",
+          "description": "从主体开头保留的 UTF-8 字节数；多字节字符只在完整放得下时保留，实际可能略少。"
         }
       }
     },
     {
-      "key": "tailChars",
-      "title": "保留结尾字符数",
-      "description": "例如 10 表示保留后 10 个字符（扩展名之外的主体末尾）。",
+      "key": "tailBytes",
+      "title": "结尾保留字节数",
+      "description": "从主体结尾保留的 UTF-8 字节数；多字节字符只在完整放得下时保留，实际可能略少。",
       "type": "number",
       "min": 0,
-      "max": 1000,
-      "default": "10",
+      "max": 200,
+      "default": "30",
       "localizations": {
         "en": {
-          "title": "Characters to keep from the end",
-          "description": "For example, 10 keeps the last 10 characters of the stem (the extension is preserved separately)."
+          "title": "Bytes to keep from the end",
+          "description": "UTF-8 bytes kept from the end of the stem. A multi-byte character is kept only when it fits entirely, so the actual size may be slightly smaller."
         },
         "zh": {
-          "title": "保留结尾字符数",
-          "description": "例如 10 表示保留后 10 个字符（扩展名之外的主体末尾）。"
+          "title": "结尾保留字节数",
+          "description": "从主体结尾保留的 UTF-8 字节数；多字节字符只在完整放得下时保留，实际可能略少。"
         }
       }
     },
@@ -261,20 +242,20 @@
     },
     {
       "key": "maxBytes",
-      "title": "UTF-8 字节上限",
-      "description": "中文文件名占 3 字节/字。引擎硬上限为 200 字节，默认留出重名后缀与临时文件名的余量。",
+      "title": "总字节上限",
+      "description": "整个文件名（含扩展名和分隔符）的 UTF-8 字节上限；引擎硬上限为 200 字节。",
       "type": "number",
       "min": 32,
       "max": 200,
       "default": "180",
       "localizations": {
         "en": {
-          "title": "UTF-8 byte limit",
-          "description": "A CJK character takes 3 bytes. The engine's hard limit is 200 bytes; the default leaves room for dedup suffixes and temporary names."
+          "title": "Total byte limit",
+          "description": "UTF-8 byte limit for the whole name, including the extension and separator. The engine hard limit is 200 bytes."
         },
         "zh": {
-          "title": "UTF-8 字节上限",
-          "description": "中文文件名占 3 字节/字。引擎硬上限为 200 字节，默认留出重名后缀与临时文件名的余量。"
+          "title": "总字节上限",
+          "description": "整个文件名（含扩展名和分隔符）的 UTF-8 字节上限；引擎硬上限为 200 字节。"
         }
       }
     },

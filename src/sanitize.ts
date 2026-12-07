@@ -25,18 +25,16 @@ export interface SanitizeOptions {
   controlMode: ControlMode;
   /** Enable the head/tail truncation rule. */
   truncate: boolean;
-  /** Maximum length in Unicode code points (characters). */
-  maxChars: number;
-  /** Characters kept from the front of the stem. */
-  headChars: number;
-  /** Characters kept from the end of the stem. */
-  tailChars: number;
+  /** Maximum total length in UTF-8 bytes, including extension and separator. */
+  maxBytes: number;
+  /** Bytes kept from the front of the stem, rounded down to a character boundary. */
+  headBytes: number;
+  /** Bytes kept from the end of the stem, rounded down to a character boundary. */
+  tailBytes: number;
   /** Inserted between the kept head and tail, e.g. `…` or `~`. May be empty. */
   separator: string;
   /** Keep the file extension intact when truncating. */
   preserveExtension: boolean;
-  /** Extra byte budget (UTF-8); the host limit is 200 bytes per component. */
-  maxBytes: number;
   /** Avoid Windows device names (CON, NUL, COM1, …) by prefixing `_`. */
   windowsReserved: boolean;
   /** Strip leading/trailing dots and spaces, as Windows does. */
@@ -204,59 +202,90 @@ export function splitExtension(name: string, preserveExtension: boolean): SplitN
   return { stem: name.slice(0, dot), ext };
 }
 
-function truncateChars(name: string, options: SanitizeOptions): string {
-  const { stem, ext } = splitExtension(name, options.preserveExtension);
-  const stemChars = Array.from(stem);
-  const extChars = Array.from(ext);
-  const total = stemChars.length + extChars.length;
-  if (total <= options.maxChars) return name;
-
-  const separator = options.separator;
-  const sepChars = Array.from(separator);
-  const budget = Math.max(1, options.maxChars - extChars.length - sepChars.length);
-  if (budget >= stemChars.length) {
-    // The stem fits; only an unusually long extension pushes the total over the
-    // limit (possible with very small `maxChars`). Trim the extension instead.
-    const room = options.maxChars - stemChars.length - sepChars.length;
-    if (room <= 0) return stemChars.slice(0, Math.max(1, options.maxChars)).join("");
-    const keepExt = Math.max(0, room - 1);
-    return stem + (keepExt > 0 ? "." + extChars.slice(0, keepExt).join("") : "");
+/** Take at most `limitBytes` from the start without splitting a character. */
+function takeHeadBytes(text: string, limitBytes: number): string {
+  let out = "";
+  let used = 0;
+  for (const ch of text) {
+    const bytes = utf8Length(ch);
+    if (used + bytes > limitBytes) break;
+    out += ch;
+    used += bytes;
   }
-
-  let head = Math.max(0, Math.min(options.headChars, stemChars.length));
-  let tail = Math.max(0, Math.min(options.tailChars, stemChars.length));
-  if (head + tail === 0) {
-    head = Math.floor(budget / 2);
-    tail = budget - head;
-  } else if (head + tail > budget) {
-    const ratio = budget / (head + tail);
-    head = Math.floor(head * ratio);
-    tail = budget - head;
-  }
-  head = Math.min(head, stemChars.length);
-  tail = Math.min(tail, Math.max(0, stemChars.length - head));
-  if (head === 0 && tail === 0) head = Math.min(1, stemChars.length);
-
-  const headText = head > 0 ? stemChars.slice(0, head).join("") : "";
-  const tailText = tail > 0 ? stemChars.slice(stemChars.length - tail).join("") : "";
-  return headText + separator + tailText + ext;
+  return out;
 }
 
-function fitBytes(name: string, options: SanitizeOptions): string {
-  if (utf8Length(name) <= options.maxBytes) return name;
-  const { stem, ext } = splitExtension(name, options.preserveExtension);
+/** Take at most `limitBytes` from the end without splitting a character. */
+function takeTailBytes(text: string, limitBytes: number): string {
+  const chars = Array.from(text);
+  let out = "";
+  let used = 0;
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const ch = chars[i]!;
+    const bytes = utf8Length(ch);
+    if (used + bytes > limitBytes) break;
+    out = ch + out;
+    used += bytes;
+  }
+  return out;
+}
+
+/** Trim from the end at character boundaries until `maxBytes` is met. */
+function shrinkToBytes(
+  name: string,
+  maxBytes: number,
+  preserveExtension: boolean,
+): string {
+  if (utf8Length(name) <= maxBytes) return name;
+  const { stem, ext } = splitExtension(name, preserveExtension);
   const stemChars = Array.from(stem);
-  while (stemChars.length > 0 && utf8Length(stemChars.join("") + ext) > options.maxBytes) {
+  while (stemChars.length > 0 && utf8Length(stemChars.join("") + ext) > maxBytes) {
     stemChars.pop();
   }
-  const trimmedStem = stemChars.join("") + ext;
-  if (trimmedStem.length > 0 && utf8Length(trimmedStem) <= options.maxBytes) {
-    return trimmedStem;
-  }
-  // Extreme budgets (or an oversized extension): trim the whole name from the end.
+  const trimmed = stemChars.join("") + ext;
+  if (trimmed.length > 0 && utf8Length(trimmed) <= maxBytes) return trimmed;
   const all = Array.from(name);
-  while (all.length > 0 && utf8Length(all.join("")) > options.maxBytes) all.pop();
+  while (all.length > 0 && utf8Length(all.join("")) > maxBytes) all.pop();
   return all.join("");
+}
+
+/**
+ * Byte-based head/tail truncation. `headBytes` and `tailBytes` are budgets, not
+ * hard slice widths: a multi-byte character is included only when it fits
+ * entirely, so the kept text may be a little shorter than the configured bytes.
+ */
+function truncateBytes(name: string, options: SanitizeOptions): string {
+  if (utf8Length(name) <= options.maxBytes) return name;
+
+  const { stem, ext } = splitExtension(name, options.preserveExtension);
+  const extBytes = utf8Length(ext);
+  const sepBytes = utf8Length(options.separator);
+  const budget = options.maxBytes - extBytes - sepBytes;
+  if (budget <= 0) {
+    return shrinkToBytes(name, options.maxBytes, options.preserveExtension);
+  }
+
+  let headLimit = Math.max(0, Math.min(options.headBytes, budget));
+  let tailLimit = Math.max(0, Math.min(options.tailBytes, budget - headLimit));
+  const wanted = options.headBytes + options.tailBytes;
+  if (wanted === 0) {
+    headLimit = Math.floor(budget / 2);
+    tailLimit = budget - headLimit;
+  } else if (wanted > budget) {
+    const ratio = budget / wanted;
+    headLimit = Math.floor(options.headBytes * ratio);
+    tailLimit = budget - headLimit;
+  }
+  if (headLimit + tailLimit > budget) {
+    tailLimit = Math.max(0, budget - headLimit);
+  }
+
+  const headText = takeHeadBytes(stem, headLimit);
+  const tailText = takeTailBytes(stem, tailLimit);
+  const composed = headText + options.separator + tailText + ext;
+  return utf8Length(composed) <= options.maxBytes
+    ? composed
+    : shrinkToBytes(composed, options.maxBytes, false);
 }
 
 /**
@@ -272,12 +301,15 @@ export function sanitizeFilename(raw: string, options: SanitizeOptions): string 
   if (options.windowsReserved) name = avoidReservedName(name);
   if (!name) return DEFAULT_NAME;
 
-  if (options.truncate) name = truncateChars(name, options);
-  name = fitBytes(name, options);
+  if (options.truncate) name = truncateBytes(name, options);
+  name = shrinkToBytes(name, options.maxBytes, options.preserveExtension);
 
   if (options.trimEdges) name = trimEdges(name);
   name = collapseDots(name);
   if (options.windowsReserved) name = avoidReservedName(name);
+  if (utf8Length(name) > options.maxBytes) {
+    name = shrinkToBytes(name, options.maxBytes, false);
+  }
   if (!name) return DEFAULT_NAME;
   return name;
 }
@@ -378,7 +410,7 @@ export function describeOptions(options: SanitizeOptions): string {
         ? `替换为「${options.replacement || "删除"}」`
         : "直接删除";
   const truncate = options.truncate
-    ? `超过 ${options.maxChars} 字符 → 前 ${options.headChars} + 「${options.separator}」+ 后 ${options.tailChars}`
-    : "关闭";
+    ? `超过 ${options.maxBytes} 字节 → 前 ${options.headBytes} 字节 + 「${options.separator}」+ 后 ${options.tailBytes} 字节（按字符边界取整）`
+    : "关闭（仍受字节上限约束）";
   return `非法字符：${illegal}；截断：${truncate}`;
 }
