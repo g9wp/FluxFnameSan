@@ -18,7 +18,7 @@ import {
   sanitizeFilename,
 } from "./sanitize.ts";
 import { readOptions } from "./settings.ts";
-import { matchUrlRule, readUrlRules } from "./rules.ts";
+import { matchUrlRule, parseUrlRules, URL_RULES_STORAGE_KEY } from "./rules.ts";
 
 type PrepareContext = Extract<InterceptContext, { stage: "prepare" }>;
 
@@ -53,14 +53,22 @@ function pickName(ctx: PrepareContext, options: SanitizeOptions): Pick | null {
 }
 
 defineInterceptors({
-  prepare(ctx): RequestPatch | null {
+  async prepare(ctx): Promise<RequestPatch | null> {
     try {
       const globalOptions = readOptions(flux.settings);
       if (!globalOptions.enabled) return null;
 
-      const parsed = readUrlRules(flux.settings, globalOptions);
+      let rulesJson: string | null = null;
+      try {
+        if (typeof flux.storage?.get === "function") {
+          rulesJson = await flux.storage.get(URL_RULES_STORAGE_KEY);
+        }
+      } catch (error) {
+        flux.logger.warn("读取 URL 规则失败，已使用全局设置", String(error));
+      }
+      const parsed = parseUrlRules(rulesJson, globalOptions);
       for (const error of parsed.errors) {
-        flux.logger.warn("urlRules 规则已忽略", error);
+        flux.logger.warn("URL 规则已忽略", error);
       }
       const rule = matchUrlRule(parsed.rules, [ctx.task.sourceUrl, ctx.task.url]);
       const options = rule ? rule.options : globalOptions;

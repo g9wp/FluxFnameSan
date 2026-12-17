@@ -3,10 +3,10 @@
 一个用 TypeScript + [`fluxdown-plugin-sdk`](https://www.npmjs.com/package/fluxdown-plugin-sdk) 写的 FluxDown 插件：在下载开始前，按可配置的规则净化文件名字，处理过长文件名和 `? * / \ : " < > |` 等非法字符。
 
 - **插件身份**：`g9wp@filename-sanitizer`
-- **版本**：`0.3.0`
+- **版本**：`0.4.0`
 - **最低宿主版本**：`0.6.10`
 - **权限**：`intercept`（较高风险，安装时需要授权）
-- **产物**：`g9wp@filename-sanitizer-0.3.0.fxplug` / `dist/`
+- **产物**：`g9wp@filename-sanitizer-0.4.0.fxplug` / `dist/`
 
 ## 三种处理方式
 
@@ -24,7 +24,7 @@
 
 1. 在 FluxDown 打开 **设置 → 扩展 → 插件**。
 2. 打开 **开发模式**（安装上传区默认隐藏）。
-3. 选择 `g9wp@filename-sanitizer-0.3.0.fxplug` 安装，在授权对话框里批准 `intercept`。
+3. 选择 `g9wp@filename-sanitizer-0.4.0.fxplug` 安装，在授权对话框里批准 `intercept`。
 
 ### 方式二：开发模式目录
 
@@ -50,46 +50,37 @@
 | `trimEdges` | boolean | `true` | 去掉文件名首尾的点和空格。 |
 | `urlFallback` | select | `dirty` | 任务还没有文件名时，是否从链接推断：不推断 / 仅当链接名不合法或过长 / 总是推断。 |
 | `logChanges` | boolean | `false` | 每次改名在插件日志里记一行（任务活动日志的“插件”分类里可见）。 |
-| `urlRules` | string (textarea) | `[]` | JSON 数组，按 URL 匹配并覆盖上面的任意设置；第一条命中的规则生效，未命中时用全局设置。见下一节。 |
 
 设置是**实时生效**的：修改后不需要重启插件。活动栏里的 **文件名净化器** 页面提供一个试验台，可以直接输入文件名查看当前规则的效果，不会创建下载任务。
 
-## 按 URL 覆盖规则
+按 URL 覆盖规则也不再通过设置项里的 JSON 配置，而是在 **设置 → 扩展 → 插件 → 文件名净化器 → 齿轮 → URL 规则** 这个设置视图里管理。
 
-`urlRules` 是一个 JSON 数组。每个元素用 `match` 指定 URL 通配，并只写需要覆盖的字段；未写的字段继承全局设置。规则按数组顺序匹配，**第一条命中的规则生效**。
+## 按 URL 覆盖规则（URL 规则视图）
 
-```json
-[
-  {
-    "note": "example.com：更短的字节上限 + 替换模式",
-    "match": ["*://example.com/*", "*://*.example.com/*"],
-    "maxBytes": 120,
-    "headBytes": 50,
-    "tailBytes": 20,
-    "illegalMode": "replace",
-    "replacement": "-"
-  },
-  {
-    "match": "*://cdn.example.net/*",
-    "enabled": false
-  }
-]
-```
+在 **设置 → 扩展 → 插件 → 文件名净化器 → 齿轮 → URL 规则** 里管理：
+
+- 顶部下拉框列出已保存的 URL 规则；选择一条即可**切换编辑对象**，或选「＋ 新建 URL 规则」；
+- 在「URL」输入框填写要匹配的 URL（**每行一个**，支持 `*` 通配）；
+- 下面每个字段都可以选择「继承全局」，或覆盖为当前 URL 专属的值；
+- **保存规则** 写入插件私有存储，**删除当前规则** 移除，**新建规则** 重置表单，**重新加载** 重新读取存储；
+- 规则按列表顺序匹配，**第一条命中的规则生效**；`enabled` 覆盖为「停用」可让该 URL 完全跳过净化。
 
 匹配规则：
 
-- `match` 可以是单个字符串，也可以是字符串数组；任一模式命中即可。
-- `*` 是唯一的通配符，匹配任意长度的字符（包括 `/` 和 `:`）；其余字符按字面量匹配（`?` 不是通配符）。
-- 不区分大小写；模式不以 `*` 开头时，开头部分必须从 URL 开头匹配；不以 `*` 结尾时，结尾部分必须匹配 URL 结尾。语义与 FluxDown manifest 的 URL pattern 一致。
-- 同时检查任务的 `sourceUrl`（原始/页面链接）和 `url`（解析后的下载链接），任一命中即可。因此可以用页面域名或 CDN 域名来匹配。
-- 规则可以覆盖所有全局设置：`enabled`、`illegalMode`、`replacement`、`controlMode`、`truncate`、`maxBytes`、`headBytes`、`tailBytes`、`separator`、`preserveExtension`、`windowsReserved`、`trimEdges`、`urlFallback`、`logChanges`。
-- `enabled: false` 表示该 URL 完全跳过净化；全局 `enabled` 是总开关，关闭后所有 URL 都不处理。
-- JSON 解析失败时该 `urlRules` 整体退回全局设置；某一条格式错误（例如缺少 `match`）时只跳过该条，并在插件日志里给出警告，不会中断下载。
-- 规则最多 200 条，每条最多 50 个 `match` 模式；超出部分会被忽略并记录警告。
+- 每个 URL 按行解析并保存为规则的 `match` 数组；任一模式命中即可；
+- `*` 是唯一的通配符，匹配任意长度的字符（包括 `/` 和 `:`）；其余字符按字面量匹配（`?` 不是通配符）；
+- 不区分大小写；模式不以 `*` 开头时，开头部分必须从 URL 开头匹配；不以 `*` 结尾时，结尾部分必须匹配 URL 结尾。语义与 FluxDown manifest 的 URL pattern 一致；
+- 同时检查任务的 `sourceUrl`（原始/页面链接）和 `url`（解析后的下载链接），任一命中即可。因此可以用页面域名或 CDN 域名来匹配；
+- 可覆盖所有全局设置：`enabled`、`illegalMode`、`replacement`、`controlMode`、`truncate`、`maxBytes`、`headBytes`、`tailBytes`、`separator`、`preserveExtension`、`windowsReserved`、`trimEdges`、`urlFallback`、`logChanges`；
+- 全局 `enabled` 是总开关，关闭后所有 URL 都不处理；
+- 规则保存在插件私有存储中（不是声明式设置项，不再需要手写 JSON）；最多 200 条，每条最多 50 个 URL 模式；保存时界面会检查存储是否超过 60 KB；
+- 读取到无效/损坏的规则时会跳过对应条目并写日志，未命中的 URL 继续使用全局设置。
+
+> 从 0.3.0 升级：原先的 `urlRules` JSON 设置项已移除，旧 JSON 不会自动迁移；升级后需要在「URL 规则」视图里重新添加规则。
 
 ## 规则处理顺序
 
-`src/intercept.ts` 先按任务的 `sourceUrl` / `url` 选出 `urlRules` 中第一条命中的规则（未命中用全局设置），再把有效选项交给 `src/sanitize.ts`，对每个名字依次做：
+`src/intercept.ts` 先按任务的 `sourceUrl` / `url` 选出「URL 规则」中第一条命中的规则（未命中用全局设置），再把有效选项交给 `src/sanitize.ts`，对每个名字依次做：
 
 1. 非法字符 → 全角 / 指定字符 / 删除；
 2. 删除或替换控制字符、双向覆盖符、零宽字符；
@@ -127,8 +118,8 @@ FluxDown 官方插件索引（`zerx-lab/fluxdown-plugin-index`）的要求：
 本仓库的 `.github/workflows/build.yml` 会在 `main` push/PR 时跑 typecheck、单测、build、validate、pack，并上传 `.fxplug`；推送 `v*` tag 时会额外创建 GitHub Release 并附上 `.fxplug`。
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 发布前本地可直接用索引仓的准入规则检查：
@@ -138,7 +129,7 @@ node --input-type=module -e "
   import fs from 'node:fs';
   import { inspectPackage } from './fluxdown-plugin-index/scripts/package-lib.mjs';
   import { validatePublicationLocalizations } from './fluxdown-plugin-index/scripts/publication-lib.mjs';
-  const { manifest } = inspectPackage(fs.readFileSync('g9wp@filename-sanitizer-0.3.0.fxplug'));
+  const { manifest } = inspectPackage(fs.readFileSync('g9wp@filename-sanitizer-0.4.0.fxplug'));
   console.log(validatePublicationLocalizations(manifest));
 "
 ```
@@ -148,25 +139,27 @@ node --input-type=module -e "
 ```bash
 npm install
 npm run typecheck   # tsc --noEmit
-npm test            # node --test src/sanitize.test.ts src/rules.test.ts（29 个用例；需要 Node 22.6+，23.6+ 免开关）
+npm test            # node --test src/sanitize.test.ts src/rules.test.ts src/rule-form.test.ts（36 个用例；需要 Node 22.6+，23.6+ 免开关）
 npm run build       # 打包到 dist/ 并校验
 npm run validate    # valid (risk: elevated)
-npm run pack        # 生成 g9wp@filename-sanitizer-0.3.0.fxplug
+npm run pack        # 生成 g9wp@filename-sanitizer-0.4.0.fxplug
 ```
 
 ### 目录结构
 
 ```
-manifest.json                 插件清单（interceptor + 设置 + 活动栏视图）
+manifest.json                 插件清单（interceptor + 设置 + 活动栏/设置视图）
 fluxdown-plugin.config.json   入口 → 源文件映射
 src/
   sanitize.ts                 纯函数：非法字符、截断、字节预算、URL 取名
-  rules.ts                    urlRules JSON 解析、URL glob 匹配、规则合并
+  rules.ts                    URL 规则存储解析、URL glob 匹配、规则合并
+  rule-form.ts                URL 规则表单 ↔ 存储记录转换与校验
   settings.ts                 flux.settings → 类型化/夹紧后的选项
-  intercept.ts                prepare 阶段入口（选规则 + 净化）
-  main.tsx                    试验台视图 + 命令
+  intercept.ts                prepare 阶段入口（读取存储规则 + 净化）
+  main.tsx                    试验台视图 + URL 规则设置视图 + 命令
   sanitize.test.ts            单元测试
   rules.test.ts               URL 规则单元测试
+  rule-form.test.ts           URL 规则表单单元测试
 ```
 
 `tools/` 是本地开发辅助脚本，不随仓库提交，也不会打进插件包。

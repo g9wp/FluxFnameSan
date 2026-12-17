@@ -1,7 +1,7 @@
 {
   "identity": "g9wp@filename-sanitizer",
   "name": "文件名净化器",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "下载开始前按可配置规则净化文件名：全角替换非法字符、自定义首尾截断、Windows 保留名与首尾点/空格处理。",
   "minAppVersion": "0.6.10",
   "interceptors": {
@@ -26,6 +26,11 @@
         "id": "lab",
         "title": "文件名净化器",
         "location": "activity"
+      },
+      {
+        "id": "url-rules",
+        "title": "URL 规则",
+        "location": "settings"
       }
     ],
     "commands": [
@@ -349,24 +354,6 @@
         "zh": {
           "title": "记录改名日志",
           "description": "每次改写文件名时在插件日志里写一行（会随任务日志展示）。"
-        }
-      }
-    },
-    {
-      "key": "urlRules",
-      "title": "按 URL 覆盖规则",
-      "description": "JSON 数组；每项含 match（URL 通配，* 匹配任意字符，可为字符串或数组）和要覆盖的配置字段。按顺序取第一条命中，未命中使用上方全局配置；格式错误时忽略该条并在日志中提示。",
-      "type": "string",
-      "widget": "textarea",
-      "default": "[]",
-      "localizations": {
-        "en": {
-          "title": "Per-URL overrides",
-          "description": "JSON array. Each item has match (URL globs; * matches any run, optionally a string or array) plus any global setting keys to override. The first matching rule wins; unmatched URLs use the global settings. Invalid entries are skipped with a log warning."
-        },
-        "zh": {
-          "title": "按 URL 覆盖规则",
-          "description": "JSON 数组；每项含 match（URL 通配，* 匹配任意字符，可为字符串或数组）和要覆盖的配置字段。按顺序取第一条命中，未命中使用上方全局配置；格式错误时忽略该条并在日志中提示。"
         }
       }
     }

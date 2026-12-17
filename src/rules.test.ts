@@ -3,8 +3,8 @@ import { test } from "node:test";
 import {
   globMatch,
   matchUrlRule,
+  parseRuleRecords,
   parseUrlRules,
-  readUrlRules,
 } from "./rules.ts";
 import { DEFAULT_OPTIONS, readOptions } from "./settings.ts";
 
@@ -140,16 +140,27 @@ test("matchUrlRule checks both URLs and returns the first match", () => {
   assert.equal(matchUrlRule(rules, []), null);
 });
 
-test("readUrlRules reads the live setting and reports bad types", () => {
-  const ok = readUrlRules(
-    { urlRules: JSON.stringify([{ match: "*://x/*", maxBytes: 90 }]) },
-    base(),
-  );
-  assert.equal(ok.rules.length, 1);
-  assert.equal(ok.rules[0]!.options.maxBytes, 90);
+test("parseRuleRecords keeps known overrides and drops unknown fields", () => {
+  const raw = JSON.stringify([
+    {
+      match: "*://x/*",
+      note: "x",
+      maxBytes: 90,
+      enabled: false,
+      junk: 1,
+      nested: { a: 1 },
+    },
+  ]);
+  const parsed = parseRuleRecords(raw);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.records.length, 1);
+  const record = parsed.records[0]!;
+  assert.deepEqual(record.match, ["*://x/*"]);
+  assert.equal(record.note, "x");
+  assert.equal(record.maxBytes, 90);
+  assert.equal(record.enabled, false);
+  assert.equal(record.junk, undefined);
+  assert.equal(record.nested, undefined);
 
-  assert.deepEqual(readUrlRules({}, base()), { rules: [], errors: [] });
-  const bad = readUrlRules({ urlRules: 42 as unknown as string }, base());
-  assert.equal(bad.rules.length, 0);
-  assert.equal(bad.errors.length, 1);
+  assert.deepEqual(parseRuleRecords(null), { records: [], errors: [] });
 });
