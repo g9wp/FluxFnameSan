@@ -90,53 +90,51 @@ function readEnum<T extends string>(
     : fallback;
 }
 
-/** Build the effective options from the live settings snapshot. */
-export function readOptions(values: FluxSettingsValues): SanitizeOptions {
+/**
+ * Build effective options. Fields missing from `values` inherit from `base`;
+ * passing a rule object and the global options yields that rule's overrides.
+ */
+export function readOptions(
+  values: FluxSettingsValues,
+  base: SanitizeOptions = DEFAULT_OPTIONS,
+): SanitizeOptions {
   const illegalMode = readEnum<IllegalMode>(
     values,
     "illegalMode",
     ["fullwidth", "replace", "remove"],
-    DEFAULT_OPTIONS.illegalMode,
+    base.illegalMode,
   );
   const controlMode = readEnum<ControlMode>(
     values,
     "controlMode",
     ["remove", "replace"],
-    DEFAULT_OPTIONS.controlMode,
+    base.controlMode,
   );
   const urlFallback = readEnum<UrlFallbackMode>(
     values,
     "urlFallback",
     ["off", "dirty", "always"],
-    DEFAULT_OPTIONS.urlFallback,
+    base.urlFallback,
   );
-  const replacementRaw = readText(values, "replacement", DEFAULT_OPTIONS.replacement, 8);
+  const replacementRaw = readText(values, "replacement", base.replacement, 8);
   const replacement = cleanDecoration(replacementRaw, "_");
-  const separatorRaw = readText(values, "separator", DEFAULT_OPTIONS.separator, 8);
+  const separatorRaw = readText(values, "separator", base.separator, 8);
   const separator = cleanDecoration(separatorRaw, "");
 
   return {
-    enabled: readBool(values, "enabled", DEFAULT_OPTIONS.enabled),
+    enabled: readBool(values, "enabled", base.enabled),
     illegalMode,
     replacement,
     controlMode,
-    truncate: readBool(values, "truncate", DEFAULT_OPTIONS.truncate),
-    maxBytes: readInt(values, "maxBytes", DEFAULT_OPTIONS.maxBytes, 32, 200),
-    headBytes: readInt(values, "headBytes", DEFAULT_OPTIONS.headBytes, 0, 200),
-    tailBytes: readInt(values, "tailBytes", DEFAULT_OPTIONS.tailBytes, 0, 200),
+    truncate: readBool(values, "truncate", base.truncate),
+    maxBytes: readInt(values, "maxBytes", base.maxBytes, 32, 200),
+    headBytes: readInt(values, "headBytes", base.headBytes, 0, 200),
+    tailBytes: readInt(values, "tailBytes", base.tailBytes, 0, 200),
     separator,
-    preserveExtension: readBool(
-      values,
-      "preserveExtension",
-      DEFAULT_OPTIONS.preserveExtension,
-    ),
-    windowsReserved: readBool(
-      values,
-      "windowsReserved",
-      DEFAULT_OPTIONS.windowsReserved,
-    ),
-    trimEdges: readBool(values, "trimEdges", DEFAULT_OPTIONS.trimEdges),
+    preserveExtension: readBool(values, "preserveExtension", base.preserveExtension),
+    windowsReserved: readBool(values, "windowsReserved", base.windowsReserved),
+    trimEdges: readBool(values, "trimEdges", base.trimEdges),
     urlFallback,
-    logChanges: readBool(values, "logChanges", DEFAULT_OPTIONS.logChanges),
+    logChanges: readBool(values, "logChanges", base.logChanges),
   };
 }

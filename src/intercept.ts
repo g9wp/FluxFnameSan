@@ -18,6 +18,7 @@ import {
   sanitizeFilename,
 } from "./sanitize.ts";
 import { readOptions } from "./settings.ts";
+import { matchUrlRule, readUrlRules } from "./rules.ts";
 
 type PrepareContext = Extract<InterceptContext, { stage: "prepare" }>;
 
@@ -54,7 +55,16 @@ function pickName(ctx: PrepareContext, options: SanitizeOptions): Pick | null {
 defineInterceptors({
   prepare(ctx): RequestPatch | null {
     try {
-      const options = readOptions(flux.settings);
+      const globalOptions = readOptions(flux.settings);
+      if (!globalOptions.enabled) return null;
+
+      const parsed = readUrlRules(flux.settings, globalOptions);
+      for (const error of parsed.errors) {
+        flux.logger.warn("urlRules 规则已忽略", error);
+      }
+      const rule = matchUrlRule(parsed.rules, [ctx.task.sourceUrl, ctx.task.url]);
+      const options = rule ? rule.options : globalOptions;
+
       const picked = pickName(ctx, options);
       if (!picked) return null;
       if (!isValidPatchName(picked.after)) {
@@ -68,6 +78,7 @@ defineInterceptors({
           "->",
           JSON.stringify(picked.after),
           picked.fromUrl ? "（来自链接）" : "",
+          rule ? `（URL 规则${rule.note ? `：${rule.note}` : ""}）` : "",
         );
       }
       return { fileName: picked.after };
